@@ -178,27 +178,28 @@ static void ControlFsm_RecalculateState(ControlFsm_t *fsm)
 /**
  * @brief 处理K1或EC11按键的短按和长按操作。
  * @param fsm 当前控制状态机上下文。
- * @param button 已经消抖的按键事件。
+ * @param source 输入来源，APP_INPUT_K1或APP_INPUT_ENCODER_BUTTON。
+ * @param action 已经消抖的按键动作。
  */
-static void ControlFsm_HandleButton(ControlFsm_t *fsm, const AppButtonEvent_t *button)
+static void ControlFsm_HandleButton(ControlFsm_t *fsm, uint8_t source, int32_t action)
 {
-    if (button->action == APP_BUTTON_LONG_PRESSED)
+    if (action == APP_BUTTON_LONG_PRESSED)
     {
         ControlFsm_SetArmed(fsm, 0U);
         fsm->ui_model.page = APP_UI_PAGE_HOME;
         return;
     }
 
-    if (button->action != APP_BUTTON_PRESSED)
+    if (action != APP_BUTTON_PRESSED)
     {
         return;
     }
 
-    if (button->source == APP_INPUT_K1)
+    if (source == APP_INPUT_K1)
     {
         ControlFsm_SetArmed(fsm, fsm->ui_model.armed == 0U ? 1U : 0U);
     }
-    else if (button->source == APP_INPUT_ENCODER_BUTTON)
+    else if (source == APP_INPUT_ENCODER_BUTTON)
     {
         ControlFsm_MovePage(fsm, 1);
     }
@@ -207,25 +208,26 @@ static void ControlFsm_HandleButton(ControlFsm_t *fsm, const AppButtonEvent_t *b
 /**
  * @brief 处理红外遥控器按键映射。
  * @param fsm 当前控制状态机上下文。
- * @param ir 已解析的红外设备地址、按键命令和重复标志。
+ * @param command 已解析的红外按键命令码。
+ * @param repeat 是否为长按重复帧。
  */
-static void ControlFsm_HandleIr(ControlFsm_t *fsm, const AppIrEvent_t *ir)
+static void ControlFsm_HandleIr(ControlFsm_t *fsm, uint8_t command, uint8_t repeat)
 {
     /* 长按重复帧只允许连续翻页，避免Power或Play反复切换布防状态。 */
-    if (ir->is_repeat != 0U)
+    if (repeat != 0U)
     {
-        if (ir->command == APP_IR_KEY_LEFT)
+        if (command == APP_IR_KEY_LEFT)
         {
             ControlFsm_MovePage(fsm, -1);
         }
-        else if (ir->command == APP_IR_KEY_RIGHT)
+        else if (command == APP_IR_KEY_RIGHT)
         {
             ControlFsm_MovePage(fsm, 1);
         }
         return;
     }
 
-    switch (ir->command)
+    switch (command)
     {
         case APP_IR_KEY_POWER:
         case APP_IR_KEY_PLAY:
@@ -329,31 +331,35 @@ void ControlFsm_HandleEvent(ControlFsm_t *fsm, const AppEvent_t *event)
             break;
 
         case APP_EVENT_BUTTON_CHANGED:
-            ControlFsm_HandleButton(fsm, &event->data.button);
+            ControlFsm_HandleButton(fsm,
+                                    event->data.simple.source,
+                                    event->data.simple.value);
             break;
 
         case APP_EVENT_ENCODER_ROTATED:
-            ControlFsm_MovePage(fsm, event->data.encoder.steps);
+            ControlFsm_MovePage(fsm, event->data.simple.value);
             break;
 
         case APP_EVENT_IR_KEY_RECEIVED:
-            ControlFsm_HandleIr(fsm, &event->data.ir);
+            ControlFsm_HandleIr(fsm,
+                                (uint8_t)event->data.simple.value,
+                                event->data.simple.repeat);
             break;
 
         case APP_EVENT_INPUT_DIAGNOSTICS:
-            fsm->ui_model.input_diagnostics = event->data.input_diagnostics;
+            fsm->ui_model.input_diagnostics = event->data.diagnostics;
             break;
 
         case APP_EVENT_STORAGE_RESULT:
-            fsm->ui_model.storage_ok = event->data.storage.status == APP_STATUS_OK ? 1U : 0U;
+            fsm->ui_model.storage_ok = event->data.simple.value == APP_STATUS_OK ? 1U : 0U;
             break;
 
         case APP_EVENT_FAULT:
-            if (event->data.fault.source == APP_FAULT_SOURCE_STORAGE)
+            if (event->data.simple.source == APP_FAULT_STORAGE)
             {
                 fsm->ui_model.storage_ok = 0U;
             }
-            else if (event->data.fault.source == APP_FAULT_SOURCE_SHARED_IO)
+            else if (event->data.simple.source == APP_FAULT_SHARED_IO)
             {
                 fsm->ui_model.distance.valid = 0U;
             }
