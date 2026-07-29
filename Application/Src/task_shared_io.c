@@ -318,21 +318,18 @@ static AppStatus_t AppSharedIo_ExecuteStorage(const AppStorageReq_t *request,
 
 /**
  * @brief 向控制任务发送W25Q64初始化或请求执行结果。
- * @param request_id 对应请求编号，初始化结果使用0。
  * @param operation 本次完成的存储操作类型。
  * @param status 本次操作的应用层返回状态。
  */
-static void AppSharedIo_PublishStorageResult(uint32_t request_id,
-                                             AppStorageOperation_t operation,
+static void AppSharedIo_PublishStorageResult(AppStorageOperation_t operation,
                                              AppStatus_t status)
 {
     AppEvent_t event = {0}; /* 待发送到控制任务的存储结果事件。 */
 
     event.type = APP_EVENT_STORAGE_RESULT;
     event.timestamp_ms = (uint32_t)(xTaskGetTickCount() * portTICK_PERIOD_MS);
-    event.data.storage.request_id = request_id;
-    event.data.storage.operation = operation;
-    event.data.storage.status = status;
+    event.data.simple.source = (uint8_t)operation;
+    event.data.simple.value = (int32_t)status;
     (void)xQueueSendToBack(g_appEventQueue, &event, 0U);
 }
 
@@ -497,7 +494,7 @@ void AppSharedIoTask(void *argument)
     IRObstacle_Init();
     storage_status = AppSharedIo_InitStorage(&next_log_offset);
     storage_ready = storage_status == APP_STATUS_OK ? 1U : 0U;
-    AppSharedIo_PublishStorageResult(0U, APP_STORAGE_OP_NONE, storage_status);
+    AppSharedIo_PublishStorageResult(APP_STORAGE_OP_NONE, storage_status);
 
     current_obstacle = IRObstacle_Read() == 0 ? 1U : 0U;
     previous_obstacle = current_obstacle;
@@ -516,8 +513,7 @@ void AppSharedIoTask(void *argument)
             storage_status = AppSharedIo_ExecuteStorage(&request,
                                                         &storage_ready,
                                                         &next_log_offset);
-            AppSharedIo_PublishStorageResult(request.request_id,
-                                             request.operation,
+            AppSharedIo_PublishStorageResult(request.operation,
                                              storage_status);
         }
 

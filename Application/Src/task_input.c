@@ -33,16 +33,16 @@ static uint32_t AppInput_TickToMs(TickType_t tick)
  * @param action 按下、释放或长按动作。
  * @param now 事件产生时的FreeRTOS系统节拍。
  */
-static void AppInput_PublishButton(AppInputSource_t source,
-                                   AppButtonAction_t action,
+static void AppInput_PublishButton(uint8_t source,
+                                   uint8_t action,
                                    TickType_t now)
 {
     AppEvent_t event = {0}; /* 待发送到应用事件队列的按键事件。 */
 
     event.type = APP_EVENT_BUTTON_CHANGED;
     event.timestamp_ms = AppInput_TickToMs(now);
-    event.data.button.source = source;
-    event.data.button.action = action;
+    event.data.simple.source = source;
+    event.data.simple.value = action;
     (void)xQueueSendToBack(g_appEventQueue, &event, 0U);
 }
 
@@ -57,7 +57,7 @@ static void AppInput_PublishEncoder(int8_t steps, TickType_t now)
 
     event.type = APP_EVENT_ENCODER_ROTATED;
     event.timestamp_ms = AppInput_TickToMs(now);
-    event.data.encoder.steps = steps;
+    event.data.simple.value = steps;
     (void)xQueueSendToBack(g_appEventQueue, &event, 0U);
 }
 
@@ -77,9 +77,9 @@ static void AppInput_PublishIr(uint8_t device,
 
     event.type = APP_EVENT_IR_KEY_RECEIVED;
     event.timestamp_ms = AppInput_TickToMs(now);
-    event.data.ir.device = device;
-    event.data.ir.command = command;
-    event.data.ir.is_repeat = is_repeat;
+    event.data.simple.source = device;
+    event.data.simple.value = command;
+    event.data.simple.repeat = is_repeat;
     (void)xQueueSendToBack(g_appEventQueue, &event, 0U);
 }
 
@@ -96,13 +96,13 @@ static void AppInput_PublishDiagnostics(TickType_t now)
 
     event.type = APP_EVENT_INPUT_DIAGNOSTICS;
     event.timestamp_ms = AppInput_TickToMs(now);
-    event.data.input_diagnostics.ir_edge_count = driver_diagnostics.edge_count;
-    event.data.input_diagnostics.ir_frame_ok_count = driver_diagnostics.frame_ok_count;
-    event.data.input_diagnostics.ir_frame_error_count = driver_diagnostics.frame_error_count;
-    event.data.input_diagnostics.last_ir_device = driver_diagnostics.last_device;
-    event.data.input_diagnostics.last_ir_command = driver_diagnostics.last_command;
-    event.data.input_diagnostics.ir_pin_level = driver_diagnostics.pin_level;
-    event.data.input_diagnostics.reserved = 0U;
+    event.data.diagnostics.ir_edge_count = driver_diagnostics.edge_count;
+    event.data.diagnostics.ir_frame_ok_count = driver_diagnostics.frame_ok_count;
+    event.data.diagnostics.ir_frame_error_count = driver_diagnostics.frame_error_count;
+    event.data.diagnostics.last_ir_device = driver_diagnostics.last_device;
+    event.data.diagnostics.last_ir_command = driver_diagnostics.last_command;
+    event.data.diagnostics.ir_pin_level = driver_diagnostics.pin_level;
+    event.data.diagnostics.reserved = 0U;
     (void)xQueueSendToBack(g_appEventQueue, &event, 0U);
 }
 
@@ -132,7 +132,7 @@ static void AppInput_InitButtonState(AppInputButtonState_t *state,
  * @param now 本次轮询的FreeRTOS系统节拍。
  */
 static void AppInput_UpdateButton(AppInputButtonState_t *state,
-                                  AppInputSource_t source,
+                                     uint8_t source,
                                   uint8_t raw_pressed,
                                   TickType_t now)
 {
